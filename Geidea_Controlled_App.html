@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>NANCO - Geidea Controlled App</title>
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
+<style>
+@page { size: A4 portrait; margin: 7mm; }
+* { box-sizing: border-box; }
+body { font-family: Arial, Tahoma, sans-serif; background: #e9edf2; padding: 15px; margin: 0; font-size: 12px; color: #000; }
+#lock { display:none; position:fixed; inset:0; background:#1a252f; color:#fff; z-index:9999; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:20px; }
+.bar { background: #1a252f; color: #fff; padding: 14px 18px; border-radius: 8px; margin-bottom: 18px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+.up { background: #28a745; color: #fff; padding: 9px 16px; border-radius: 5px; cursor: pointer; font-weight: bold; font-size: 13px; display: inline-block; }
+.btn { background: #0277bd; color: #fff; border: none; padding: 8px 12px; border-radius: 4px; cursor: pointer; font-weight: bold; font-size: 12px; }
+.btn-m { background: #ff9800; color: #000; }
+.btn-p { background: #6f42c1; }
+.btn-d { background: #dc3545; }
+.m-box { background: #dfe6ed; border: 2px solid #4a148c; border-radius: 8px; padding: 10px; margin-bottom: 20px; }
+.m-hdr { background: #4a148c; color: #fff; padding: 8px 12px; border-radius: 5px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; }
+.d-box { background: #fff; border: 1.5px solid #0d47a1; border-radius: 6px; padding: 8px; margin-bottom: 14px; }
+.d-hdr { background: #0d47a1; color: #fff; padding: 7px 10px; border-radius: 4px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.p-grp { background: #f8f9fa; border: 1.5px solid #0277bd; border-radius: 5px; padding: 8px; }
+.p-hdr { background: #0277bd; color: #fff; padding: 6px 8px; border-radius: 3px; margin-bottom: 8px; display: flex; justify-content: space-between; font-size: 11.5px; }
+.slip { background: #fff; padding: 10px; border: 1px solid #888; font-size: 11px; line-height: 1.35; margin-bottom: 6px; }
+h3, p { margin: 2px 0; text-align: center; }
+.meta { text-align: left; font-size: 10.5px; background: #f4f7f9; padding: 6px; border-radius: 3px; line-height: 1.4; }
+table { width: 100%; border-collapse: collapse; margin: 5px 0; font-size: 11px; }
+th, td { padding: 3px 4px; border-bottom: 1px dotted #ccc; }
+th { text-align: left; background: #eef3f7; }
+.r { text-align: right; }
+hr { border: 0; border-top: 1px dashed #999; margin: 5px 0; }
+body.short .extra { display: none; }
+@media print {
+    body { background: #fff; padding: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .no-print, .bar { display: none !important; }
+    .m-box { border: none; padding: 0; background: #fff; margin: 0; }
+    .m-hdr { display: none !important; }
+    .d-box { border: 1.5px solid #000; padding: 8px; margin: 0; page-break-after: always; page-break-inside: avoid; }
+    body.p-mode .m-box { display: none; }
+    body.p-mode .m-box.act { display: block !important; }
+    body.s-date .d-box { display: none; }
+    body.s-date .d-box.act-d { display: block !important; page-break-after: auto; }
+}
+</style>
+</head>
+<body>
+<div id="lock">
+    <h1 style="color:#ff5252; font-size:28px;">⛔ Access Disabled / تم إيقاف التطبيق</h1>
+    <p style="font-size:16px;">This application has been disabled by NANCO Admin.</p>
+</div>
+<div id="app">
+    <div class="bar no-print">
+        <div><b style="font-size:15px;">NANCO - Geidea Calculator</b><br><span id="st" style="color:#a5d6a7;">Select QR Code images to calculate</span></div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <label class="up">📷 Select QR Images<input type="file" id="fi" multiple accept="image/*" style="display:none"></label>
+            <button class="btn btn-p" onclick="document.body.classList.toggle('short')">🔄 Full / Short</button>
+            <button class="btn" onclick="window.print()">🖨️ Print All PDF</button>
+            <button class="btn btn-d" onclick="if(confirm('Clear all?')){saved={};localStorage.removeItem('g_uni');render();}">🗑️ Clear</button>
+        </div>
+    </div>
+    <div id="out"></div>
+</div>
+<script>
+const URL_CFG = "https://gist.githubusercontent.com/bidyutdasmahanta768-code/32f7de877b2e6d13ab1b7c7c00712be2/raw";
+async function checkAccess() {
+    try {
+        const r = await fetch(URL_CFG + "?t=" + Date.now(), {cache: "no-store"});
+        const txt = (await r.text()).trim();
+        let ok = false;
+        try { ok = JSON.parse(txt)["Geidea_Controlled_App"] === "ACTIVE"; }
+        catch(e) { ok = txt.toUpperCase() === "ACTIVE"; }
+        if (!ok) throw 0;
+    } catch(e) {
+        document.getElementById("app").style.display = "none";
+        document.getElementById("lock").style.display = "flex";
+        localStorage.removeItem("g_uni");
+    }
+}
+checkAccess();
+
+let saved = JSON.parse(localStorage.getItem('g_uni') || '{}');
+const names = {'P1':'mada مدى', 'VC':'Visa فيزا', 'MC':'Mastercard ماستركارد', 'AX':'AMEX أميكس', 'UP':'UnionPay', 'GN':'GCCNet'};
+const tNames = {'NCBB':'Host Total المجموع', 'PUR':'Purchase شراء', 'REF':'Refund استرجاع', 'REV':'Reversal عكس'};
+const skip = new Set(['mr_en','mr_ar','adr1_en','adr1_ar','rsp_dt','rsp_tm','tr_id','stan','tr_ttl','tr_dtl','dtl','ttl','rsp_cd','rsp_msg_en']);
+
+document.getElementById('fi').addEventListener('change', async function(e) {
+    await checkAccess();
+    const files = Array.from(e.target.files);
+    if (!files.length) return;
+    document.getElementById('st').innerText = 'Scanning ' + files.length + ' images...';
+    let add = 0;
+    for (const f of files) {
+        try {
+            const u = await readQR(f);
+            if (u && u.includes('details=')) {
+                let b64 = new URL(u).searchParams.get('details').replace(/-/g, '+').replace(/_/g, '/');
+                while (b64.length % 4) b64 += '=';
+                const bin = atob(b64), bytes = new Uint8Array(bin.length);
+                for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+                const j = JSON.parse(new TextDecoder().decode(pako.ungzip(bytes)));
+                const uid = `${(j.rsp_dt||'').trim()}_${(j.rsp_tm||'').trim()}_${(j.stan||'').trim()}_${(j.tr_id||'').trim()}`;
+                if (!saved[uid]) { saved[uid] = j; add++; }
+            }
+        } catch (err) {}
+    }
+    localStorage.setItem('g_uni', JSON.stringify(saved));
+    document.getElementById('st').innerText = `Added ${add} new (Total: ${Object.keys(saved).length})`;
+    render();
+});
+
+function readQR(file) {
+    return new Promise(res => {
+        const img = new Image();
+        img.onload = () => {
+            const c = document.createElement('canvas'), sc = Math.min(1, 1400 / Math.max(img.width, img.height));
+            c.width = img.width * sc; c.height = img.height * sc;
+            const ctx = c.getContext('2d'); ctx.drawImage(img, 0, 0, c.width, c.height);
+            const d = ctx.getImageData(0, 0, c.width, c.height);
+            const code = jsQR(d.data, d.width, d.height);
+            res(code ? code.data : null);
+        };
+        img.onerror = () => res(null);
+        img.src = URL.createObjectURL(file);
+    });
+}
+
+function pDate(dStr, tStr="00:00:00") {
+    const p = (dStr || '').split(/[\/\-]/), t = (tStr || '00:00:00').split(':');
+    if (p.length === 3) return new Date(p[0].length===4 ? +p[0] : +p[2], +p[1]-1, p[0].length===4 ? +p[2] : +p[0], +(t[0]||0), +(t[1]||0), +(t[2]||0));
+    return new Date(0);
+}
+
+function prt(id, isM, lbl) {
+    document.querySelectorAll('.m-box, .d-box').forEach(el => el.classList.remove('act', 'act-d'));
+    const el = document.getElementById(id);
+    if (isM) { el.classList.add('act'); document.body.classList.add('p-mode'); }
+    else { el.closest('.m-box').classList.add('act'); el.classList.add('act-d'); document.body.classList.add('p-mode', 's-date'); }
+    const old = document.title; document.title = "Reconciliation_" + lbl.replace(/[^a-zA-Z0-9-]/g, "_");
+    setTimeout(() => { window.print(); document.title = old; document.body.classList.remove('p-mode', 's-date'); }, 100);
+}
+
+function render() {
+    const byM = {};
+    Object.values(saved).forEach(j => {
+        const dt = (j.rsp_dt || 'Unknown').trim(), obj = pDate(dt, j.rsp_tm);
+        const mk = obj.getTime() > 0 ? `${obj.getFullYear()}-${String(obj.getMonth()+1).padStart(2,'0')}` : 'Unknown';
+        const tid = (j.tr_id || 'Unknown').trim();
+        byM[mk] = byM[mk] || {}; byM[mk][dt] = byM[mk][dt] || {}; byM[mk][dt][tid] = byM[mk][dt][tid] || [];
+        byM[mk][dt][tid].push({obj, j});
+    });
+    let h = '';
+    Object.keys(byM).sort().forEach((mk, mi) => {
+        const ml = mk !== 'Unknown' ? new Date(mk + '-01').toLocaleString('en-US', {month:'long', year:'numeric'}) : 'Unknown';
+        let mC = 0, mA = 0, dh = '';
+        Object.keys(byM[mk]).sort((a,b) => pDate(a) - pDate(b)).forEach((dk, di) => {
+            let dC = 0, dA = 0, ph = '';
+            Object.keys(byM[mk][dk]).sort().forEach(tid => {
+                const items = byM[mk][dk][tid].sort((a,b) => a.obj - b.obj);
+                let pC = 0, pA = 0, sh = '';
+                items.forEach(({j}) => {
+                    const rx = /([A-Z0-9]+),([A-Z]+),(\d+),([\d.]+)/g;
+
+                    let m, cards = []; while ((m = rx.exec(j.tr_ttl || '')) !== null) cards.push(m);
+                    let tc = cards.filter(c => c[2]==='NCBB').reduce((s,c) => s + +c[3], 0) || cards.reduce((s,c) => s + +c[3], 0);
+                    let ta = cards.filter(c => c[2]==='NCBB').reduce((s,c) => s + +c[4], 0) || cards.reduce((s,c) => s + +c[4], 0);
+                    pC += tc; pA += ta;
+                    let meta = `<b>Date التاريخ:</b> ${j.rsp_dt||''} | <b>Time الوقت:</b> ${j.rsp_tm||''}<br><b>TID:</b> ${tid} | <b>STAN:</b> ${(j.stan||'').trim()}`;
+                    let ex = '';
+                    Object.keys(j).forEach(k => { const v = String(j[k]||'').trim(); if (!skip.has(k) && v && v.length < 45) ex += `<br><b>${k.toUpperCase()}:</b> ${v}`; });
+                    meta += `<span class="extra">${ex}</span>`;
+                    let rows = cards.filter(c => +c[3]>0).map(c => `<tr><td>${names[c[1]]||c[1]}</td><td>${tNames[c[2]]||c[2]}</td><td class="r">${c[3]}</td><td class="r">${(+c[4]).toLocaleString('en-US',{minimumFractionDigits:2})}</td></tr>`).join('');
+                    sh += `<div class="slip"><h3>${(j.mr_en||'').trim()}</h3>${j.mr_ar?'<h3>'+j.mr_ar.trim()+'</h3>':''}<p>${(j.adr1_en||'').trim()}${j.adr1_ar?' | '+j.adr1_ar.trim():''}</p><hr><p><b>RECONCILIATION | إشعار موازنة</b></p><div class="meta">${meta}</div><hr><table><tr><th>Card البطاقة</th><th>Type النوع</th><th class="r">Cnt</th><th class="r">Amount المبلغ</th></tr>${rows}</table><hr><table><tr><td><b>TOTAL المجموع</b></td><td></td><td class="r"><b>${tc}</b></td><td class="r"><b>${ta.toLocaleString('en-US',{minimumFractionDigits:2})} SAR</b></td></tr></table><hr><p><b>Status الحالة: ${(j.rsp_msg_en||'BALANCED').trim()} (${(j.rsp_cd||'500').trim()})</b></p></div>`;
+                });
+                dC += pC; dA += pA;
+                ph += `<div class="p-grp"><div class="p-hdr"><span><b>POS / TID: ${tid}</b></span><span><b>24h: ${pC} txns | ${pA.toLocaleString('en-US',{minimumFractionDigits:2})} SAR</b></span></div>${sh}</div>`;
+            });
+            mC += dC; mA += dA;
+            const did = `d_${mi}_${di}`;
+            dh += `<div class="d-box" id="${did}"><div class="d-hdr"><span><b>Date التاريخ: ${dk}</b> | Daily Total: ${dC} txns | <b>${dA.toLocaleString('en-US',{minimumFractionDigits:2})} SAR</b></span><button class="btn no-print" onclick="prt('${did}', false, '${dk}')">📄 Save Day PDF (A4)</button></div><div class="grid">${ph}</div></div>`;
+        });
+        const mid = `m_${mi}`;
+        h += `<div class="m-box" id="${mid}"><div class="m-hdr"><span><b>Month الشهر: ${ml}</b> | Monthly Total: ${mC} txns | <b>${mA.toLocaleString('en-US',{minimumFractionDigits:2})} SAR</b></span><button class="btn btn-m no-print" onclick="prt('${mid}', true, '${ml}')">📁 Save Month PDF</button></div>${dh}</div>`;
+    });
+    document.getElementById('out').innerHTML = h || '<p style="text-align:center;color:#555;margin-top:40px;font-size:14px;">Click <b>"📷 Select QR Images"</b> above to load receipt photos.</p>';
+}
+render();
+</script>
+</body>
+</html>
